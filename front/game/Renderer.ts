@@ -15,6 +15,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { expDampFactor } from './interpolation'
+
+const LIGHT_FOLLOW_DAMP_RATE = 6.32 // Equivalent to 0.1 per frame at 60 FPS
+const _lightPos = new THREE.Vector3()
+const _lightTargetPos = new THREE.Vector3()
 
 export class Renderer extends THREE.WebGLRenderer {
   camera: Camera
@@ -43,6 +48,7 @@ export class Renderer extends THREE.WebGLRenderer {
 
     // Prevent right click context menu
     this.domElement.addEventListener('contextmenu', (event) => event.preventDefault())
+    this.domElement.addEventListener('webglcontextlost', (event) => event.preventDefault(), false)
     this.addDirectionnalLight()
     const legacySky = true
     if (legacySky) {
@@ -186,34 +192,34 @@ export class Renderer extends THREE.WebGLRenderer {
     if (followedEntity && this.directionalLight) {
       const position = followedEntity.getComponent(PositionComponent)
       if (position) {
-        this.directionalLight.position.lerp(
-          new THREE.Vector3(position.x, position.y + 150, position.z + 150),
-          0.1
-        )
-        this.directionalLight.target.position.lerp(
-          new THREE.Vector3(position.x, position.y, position.z),
-          0.1
-        )
+        const lightFactor = expDampFactor(LIGHT_FOLLOW_DAMP_RATE, deltaTime)
+        _lightPos.set(position.x, position.y + 150, position.z + 150)
+        _lightTargetPos.set(position.x, position.y, position.z)
+        this.directionalLight.position.lerp(_lightPos, lightFactor)
+        this.directionalLight.target.position.lerp(_lightTargetPos, lightFactor)
       }
     }
 
     this.camera.update(deltaTime, entities, inputMessage)
     this.css2DRenderer.render(this.scene, this.camera)
 
-    this.render(this.scene, this.camera)
     if (this.composer) {
       this.composer.render(deltaTime) // Use composer instead of direct rendering
+    } else {
+      this.render(this.scene, this.camera)
     }
   }
 
   private onWindowResize() {
     if (!this.camera) return
-    this.camera.aspect = window.innerWidth / window.innerHeight
+    const width = Math.max(1, window.innerWidth)
+    const height = Math.max(1, window.innerHeight)
+    this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
-    this.setSize(window.innerWidth, window.innerHeight)
-    this.css2DRenderer.setSize(window.innerWidth, window.innerHeight)
+    this.setSize(width, height)
+    this.css2DRenderer.setSize(width, height)
     if (this.composer) {
-      this.composer.setSize(window.innerWidth, window.innerHeight)
+      this.composer.setSize(width, height)
     }
   }
 }

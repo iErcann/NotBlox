@@ -5,15 +5,30 @@ import { WheelComponent } from '@shared/component/WheelComponent'
 import { MeshComponent } from '../component/MeshComponent'
 import { VehicleComponent } from '@shared/component/VehicleComponent'
 import { ComponentAddedEvent } from '@shared/component/events/ComponentAddedEvent'
+import { ComponentRemovedEvent } from '@shared/component/events/ComponentRemovedEvent'
 import { EntityManager } from '@shared/system/EntityManager'
 import { EventSystem } from '@shared/system/EventSystem'
 import { LoadManager } from '@/game/LoadManager'
+import { expDampFactor } from '@/game/interpolation'
+
+const WHEEL_DAMP_RATE = 6.32 // Equivalent to 0.1 per frame at 60 FPS
+const _targetWheelPos = new THREE.Vector3()
+const _targetWheelQuat = new THREE.Quaternion()
+
 export class VehicleSystem {
   private entityWheels: Map<number, THREE.Mesh[]> = new Map()
   private wheelModelUrl =
     'https://notbloxo.fra1.cdn.digitaloceanspaces.com/Notblox-Assets/vehicle/Wheel.glb'
 
-  update(entities: Entity[]) {
+  update(entities: Entity[], deltaTimeMs: number) {
+    const removedVehicleEvents = EventSystem.getEventsWrapped(
+      ComponentRemovedEvent,
+      VehicleComponent
+    )
+    for (const removedEvent of removedVehicleEvents) {
+      this.entityWheels.delete(removedEvent.entityId)
+    }
+
     // Catch vehicle creation, add wheels to it.
     const addedVehicleEvents = EventSystem.getEventsWrapped(ComponentAddedEvent, VehicleComponent)
     for (const addedEvent of addedVehicleEvents) {
@@ -53,6 +68,8 @@ export class VehicleSystem {
       })
     }
 
+    const wheelFactor = expDampFactor(WHEEL_DAMP_RATE, deltaTimeMs)
+
     // Update the wheels position and rotation
     for (const entity of entities) {
       const vehicleComponent = entity.getComponent(VehicleComponent)
@@ -63,21 +80,22 @@ export class VehicleSystem {
           for (let i = 0; i < vehicleComponent.wheels.length; i++) {
             const wheel = vehicleComponent.wheels[i]
             const wheelMesh = wheelMeshes[i]
-            wheelMesh.position.lerp(
-              new THREE.Vector3(
-                wheel.positionComponent.x,
-                wheel.positionComponent.y,
-                wheel.positionComponent.z
-              ),
-              0.1
+            if (!wheelMesh) continue
+
+            _targetWheelPos.set(
+              wheel.positionComponent.x,
+              wheel.positionComponent.y,
+              wheel.positionComponent.z
             )
-            const targetQuat = new THREE.Quaternion(
+            wheelMesh.position.lerp(_targetWheelPos, wheelFactor)
+
+            _targetWheelQuat.set(
               wheel.rotationComponent.x,
               wheel.rotationComponent.y,
               wheel.rotationComponent.z,
               wheel.rotationComponent.w
             )
-            wheelMesh.quaternion.slerp(targetQuat, 0.1)
+            wheelMesh.quaternion.slerp(_targetWheelQuat, wheelFactor)
           }
         }
       }

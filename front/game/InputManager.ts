@@ -38,6 +38,16 @@ export class InputManager {
     // Add event listeners to handle user input
     window.addEventListener('keydown', this.handleKeyDown.bind(this))
     window.addEventListener('keyup', this.handleKeyUp.bind(this))
+    window.addEventListener('blur', this.handleBlur.bind(this))
+  }
+
+  private handleBlur() {
+    this.inputState.u = false
+    this.inputState.d = false
+    this.inputState.l = false
+    this.inputState.r = false
+    this.inputState.s = false
+    this.inputState.i = false
   }
 
   private isGameFocused(event: KeyboardEvent) {
@@ -153,7 +163,8 @@ export class InputManager {
       state1.l === state2.l &&
       state1.r === state2.r &&
       state1.s === state2.s &&
-      state1.y === state2.y
+      state1.y === state2.y &&
+      state1.i === state2.i
     )
   }
 }
