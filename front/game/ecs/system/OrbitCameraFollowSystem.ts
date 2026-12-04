@@ -6,6 +6,11 @@ import * as THREE from 'three'
 import { CameraFollowComponent } from '../component/CameraFollowComponent'
 import { InputMessage } from '@shared/network/client/inputMessage'
 import { MeshComponent } from '../component/MeshComponent'
+import { expDampFactor } from '@/game/interpolation'
+
+const CAMERA_FOLLOW_DAMP_RATE = 3.08 // Equivalent to 0.05 per frame at 60 FPS
+const _oldTargetPosition = new THREE.Vector3()
+const _targetPosition = new THREE.Vector3()
 
 export class OrbitCameraFollowSystem {
   cameraControls: CameraControls
@@ -49,7 +54,10 @@ export class OrbitCameraFollowSystem {
   }
 
   update(dt: number, entities: Entity[], input: InputMessage): void {
-    this.cameraControls.update(dt)
+    const dtSec = Math.min(Math.max(dt, 0), 100) / 1000
+    this.cameraControls.update(dtSec)
+
+    const followFactor = expDampFactor(CAMERA_FOLLOW_DAMP_RATE, dt)
 
     for (const entity of entities) {
       const followComponent = entity.getComponent(CameraFollowComponent)
@@ -61,15 +69,14 @@ export class OrbitCameraFollowSystem {
 
       this.cameraControls.setFocalOffset(0, 0, 0, true)
 
-      const oldTargetPosition = new THREE.Vector3()
-      this.cameraControls.getTarget(oldTargetPosition)
+      this.cameraControls.getTarget(_oldTargetPosition)
 
-      oldTargetPosition.lerp(newTargetPosition, 0.05)
+      _oldTargetPosition.lerp(newTargetPosition, followFactor)
       this.cameraControls.moveTo(
-        oldTargetPosition.x,
-        oldTargetPosition.y,
-        oldTargetPosition.z,
-        true
+        _oldTargetPosition.x,
+        _oldTargetPosition.y,
+        _oldTargetPosition.z,
+        false
       )
 
       this.y = this.calculateAngle(newTargetPosition)
@@ -85,7 +92,7 @@ export class OrbitCameraFollowSystem {
     const meshComponent = entity.getComponent(MeshComponent)
 
     if (meshComponent) {
-      return new THREE.Vector3(
+      return _targetPosition.set(
         meshComponent.mesh.position.x,
         meshComponent.mesh.position.y + this.offset.y,
         meshComponent.mesh.position.z
@@ -93,7 +100,7 @@ export class OrbitCameraFollowSystem {
     }
 
     if (positionComponent) {
-      return new THREE.Vector3(
+      return _targetPosition.set(
         positionComponent.x,
         positionComponent.y + this.offset.y,
         positionComponent.z

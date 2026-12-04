@@ -1,5 +1,4 @@
 import { EntityManager } from '@shared/system/EntityManager'
-import { config } from '@shared/network/config'
 import { InputManager } from './InputManager'
 import { WebSocketManager } from './WebsocketManager'
 import {
@@ -112,7 +111,8 @@ export class Game {
   private async loop() {
     const entities = EntityManager.getInstance().getAllEntities()
     const now = Date.now()
-    const deltaTime = now - this.lastRenderTime
+    const rawDeltaTime = Math.max(0, now - this.lastRenderTime)
+    const deltaTime = Math.min(rawDeltaTime, 100)
     this.syncComponentSystem.update(entities)
 
     // Server can send us ServerMeshComponents to load.
@@ -127,15 +127,14 @@ export class Game {
     this.loadingPromise = null
 
     this.identifyFollowedMeshSystem.update(entities, this)
-    this.inputManager.update(entities, now - this.lastRenderTime)
+    this.inputManager.update(entities, deltaTime)
     this.inputManager.sendInput(entities)
     this.destroySystem.update(entities, this.renderer)
     this.meshSystem.update(entities, this.renderer)
-    this.vehicleSystem.update(entities)
+    this.vehicleSystem.update(entities, deltaTime)
     this.invisibilitySystem.update(entities)
-    const positionInterpFactor = deltaTime / (1000 / config.SERVER_TICKRATE)
-    this.syncPositionSystem.update(entities, positionInterpFactor / 2)
-    this.syncRotationSystem.update(entities, 0.7)
+    this.syncPositionSystem.update(entities, deltaTime)
+    this.syncRotationSystem.update(entities, deltaTime)
     this.syncColorSystem.update(entities)
     this.chatSystem.update(entities, this.hud)
     this.textComponentSystem.update(entities, deltaTime)
@@ -145,7 +144,7 @@ export class Game {
     this.eventSystem.afterUpdate(entities)
     this.renderer.update(deltaTime, entities, this.inputManager.inputState)
     this.sleepCheckSystem.update(entities)
-    this.websocketManager.timeSinceLastServerUpdate += deltaTime
+    this.websocketManager.timeSinceLastServerUpdate += rawDeltaTime
     this.lastRenderTime = now
   }
 }

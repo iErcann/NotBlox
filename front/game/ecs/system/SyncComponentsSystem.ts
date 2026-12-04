@@ -59,7 +59,8 @@ export class SyncComponentsSystem {
     }
   }
   update(entities: Entity[]) {
-    for (const [index, snapshotMessage] of this.snapshotMessages.entries()) {
+    while (this.snapshotMessages.length > 0) {
+      const snapshotMessage = this.snapshotMessages.shift()!
       const serializedEntities = snapshotMessage.e
       for (const serializedEntity of serializedEntities) {
         // The EventQueue entity already exist on the client (EventSystem instance constructor creates it), we don't need to create it
@@ -83,8 +84,6 @@ export class SyncComponentsSystem {
           this.updateOrCreateComponent(entity, serializedComponent)
         }
       }
-      // Remove the processed snapshotMessage from the array
-      this.snapshotMessages.splice(index, 1)
     }
     this.catchRemoveComponentEvent(entities)
   }
